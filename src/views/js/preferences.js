@@ -1,9 +1,10 @@
 const { ipcRenderer } = require('electron')
 const store = require('../../store.js')
 
+let i18n
 document.addEventListener('DOMContentLoaded', () => ipcRenderer.send('init-preferences'), false)
 ipcRenderer.on('init', async (event, config) => {
-    const i18n = new(require('../../i18n'))(config.lang, config.localLang)
+    i18n = new(require('../../i18n'))(config.lang, config.localLang)
     translateHTML(i18n)
 
     const theme = await store.get("colorScheme");
@@ -23,7 +24,7 @@ ipcRenderer.on('init', async (event, config) => {
     document.getElementById('option-theme').value = theme
     document.getElementById('option-lang').addEventListener('change', async (e)=>{
         const localLang = await store.get('localLang')
-        const i18n = new(require('../../i18n'))(e.target.value, localLang)
+        i18n = new(require('../../i18n'))(e.target.value, localLang)
         translateHTML(i18n)
     })
 
@@ -69,10 +70,13 @@ document.getElementById('save').addEventListener('click', async () => {
         store.set('picker', parseInt(picker));
     }
 
-    const regularResultsTemplate = document.getElementById('copy-regular-results-template').value;
-    const shortResultsTemplate = document.getElementById('copy-short-results-template').value;
-    store.set('copy.regularTemplate', regularResultsTemplate);
-    store.set('copy.shortTemplate', shortResultsTemplate);
+    // Preserve language placeholders when the user only changed other options.
+    for (const type of ['regular', 'short']) {
+        const field = document.getElementById(`copy-${type}-results-template`)
+        if (field.value !== field.defaultValue) {
+            await store.set(`copy.${type}Template`, field.value)
+        }
+    }
     close();
 });
 
@@ -102,7 +106,7 @@ document.getElementById('cancel').addEventListener('click', function () {
 function close() {window.close();}
 
 ipcRenderer.on('langChanged', async (event, lang, localLang) => {
-    const i18n = new(require('../../i18n'))(lang, localLang)
+    i18n = new(require('../../i18n'))(lang, localLang)
     translateHTML(i18n)
 })
 

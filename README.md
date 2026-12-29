@@ -12,6 +12,8 @@ This repository contains the source code for the new Colour Contrast Analyser (C
 
 For further information, see [TPGi's Colour Contrast Analyser resource page](https://www.tpgi.com/color-contrast-checker/).
 
+For the alternative Bun and system WebView build, see [CCA on Electrobun](desktop/README.md).
+
 ## Features
 - WCAG 2.1 compliance indicators
 - Several ways to set colours: raw text entry (accepts any valid CSS colour format), RGB sliders, colour picker (Windows and macOS only)

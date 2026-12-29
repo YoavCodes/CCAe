@@ -1,19 +1,13 @@
-const { ipcMain, clipboard } = require('electron')
-const { getColorFromPickerAddOn } = require('./picker/index.js')
-
 const CCAColor = require('./color/CCAcolor.js')
-const white = CCAColor.rgb(0, 0, 0)
-const black = CCAColor.rgb(255, 255, 255)
-
-let i18n, t
 
 class CCAController {
-    constructor(sendEventToAll, store) {
+    constructor(sendEventToAll, store, host) {
+        this.host = host
         this.store = store
         this.sendEventToAll = sendEventToAll
         this.sharedObject = {
-            'general.foregroundColor': white,
-            'general.backgroundColor': black,
+            'general.foregroundColor': CCAColor.rgb(0, 0, 0),
+            'general.backgroundColor': CCAColor.rgb(255, 255, 255),
             'general.contrastRatioRaw': 0,
             'general.levelAA': 'regular',
             'general.levelAAA': 'regular',
@@ -42,18 +36,22 @@ class CCAController {
             'tritanomaly.backgroundColor': null,
             'tritanomaly.contrastRatioRaw': 0
         }
-        this.init()
+        this.ready = this.init()
+    }
+
+    async loadLanguage() {
+        const lang = await this.store.get('lang')
+        const localLang = await this.store.get('localLang')
+        this.i18n = this.host.createI18n(lang, localLang)
+        this.translations = this.i18n.asObject()
     }
 
     async init() {
-        const lang = await this.store.get('lang')
-        const localLang = await this.store.get('localLang')
-        i18n = new(require('./i18n'))(lang, localLang)
-        t = i18n.asObject()
-
+        await this.loadLanguage()
+        this.updateDeficiency('foreground')
+        this.updateDeficiency('background')
+        const { ipcMain } = this.host
         ipcMain.on('init-app', event => {
-            this.updateDeficiency('foreground')
-            this.updateDeficiency('background')
             this.updateContrastRatio()
             this.updateColor('foreground')
             this.updateColor('background')
@@ -63,7 +61,10 @@ class CCAController {
         ipcMain.on('changeFromHSVComponent', this.updateHSVComponent.bind(this))
         ipcMain.on('changeFromString', this.updateFromString.bind(this))
         ipcMain.on('switchColors', this.switchColors.bind(this))
-        ipcMain.on("darkMode",this.updateColor)
+        ipcMain.on('darkMode', () => {
+            this.updateColor('foreground')
+            this.updateColor('background')
+        })
         ipcMain.on('getColorFromPicker', this.getColorFromPicker.bind(this))
         ipcMain.handle('getColorObject', (event, section) => {
             return this.getColorObject(section)
@@ -76,13 +77,13 @@ class CCAController {
 
     async getColorFromPicker(event, section) {
         this.sendEventToAll('pickerToggled', section, true)
-        const pickerType = this.store.get(`picker`)
-        let hexColor
-        if (pickerType == 2) { // legacy add-on picker
-            hexColor = await getColorFromPickerAddOn()
-                .catch((error) => {
-                    console.warn(`[ERROR] getColorFromPickerAddOn`, error)
-                })
+        if (this.host.forceNativePicker || this.store.get('picker') == 2) {
+            let hexColor
+            try {
+                hexColor = await this.host.getColorFromPickerAddOn()
+            } catch (error) {
+                console.warn('[ERROR] getColorFromPickerAddOn', error)
+            }
             this.receivedColorFromPicker(event, section, hexColor)
         } else { // Electron picker
             this.sendEventToAll('showPicker', section)
@@ -97,11 +98,8 @@ class CCAController {
     }
 
     async updateLanguage() {
-        const lang = await this.store.get('lang')
-        const localLang = await this.store.get('localLang')
-        i18n = new(require('./i18n'))(lang, localLang)
-        t = i18n.asObject()
-        this.updateContrastRatio()
+        await this.loadLanguage()
+        return this.updateContrastRatio()
     }
 
     updateRGBComponent(event, section, component, value, synced = false) {
@@ -287,7 +285,6 @@ class CCAController {
             hue: Math.round(color.hue()),
             saturationl: Math.round(color.saturationl()),
             lightness: Math.round(color.lightness()),
-            hue: Math.round(color.hue()),
             saturationv: Math.round(color.saturationv()),
             value: Math.round(color.value()),
         }
@@ -345,9 +342,11 @@ class CCAController {
     async updateContrastRatio() {
         const object = await this.getContrastRatioObject()
         this.sendEventToAll('contrastRatioChanged', object)
+        return object
     }
 
     async copyResults(template) {
+        const t = this.translations
         let level_1_4_3, level_1_4_6, level_1_4_11
         const levelAA = this.sharedObject['general.levelAA']
         const levelAAA = this.sharedObject['general.levelAAA']
@@ -379,7 +378,7 @@ class CCAController {
 
         const rounding = this.store.get('rounding')
         const cr = this.sharedObject['general.contrastRatioRaw']
-        const crr = Number(cr.toFixed(rounding)).toLocaleString(i18n.lang)
+        const crr = Number(cr.toFixed(rounding)).toLocaleString(this.i18n.lang)
         // toLocalString removes trailing zero and use the correct decimal separator, based on the app select lang.
 
         let text = template;
@@ -401,17 +400,17 @@ class CCAController {
             text = text.replaceAll(item[0], item[1])
         }
 
-        clipboard.writeText(text)
+        return this.host.clipboard.writeText(text)
     }
 
     async copyRegularResults() {
         const template = await this.store.get('copy.regularTemplate')
-        this.copyResults(template)
+        return this.copyResults(template)
     }
 
     async copyShortResults() {
         const template = await this.store.get('copy.shortTemplate')
-        this.copyResults(template)
+        return this.copyResults(template)
     }
 }
 

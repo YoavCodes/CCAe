@@ -1,13 +1,13 @@
 const { ipcRenderer } = require('electron');
 const store = require('../../store');
 
+let i18n
 document.addEventListener('DOMContentLoaded', () => ipcRenderer.send('init-deficiency'), false)
 
 ipcRenderer.on('init', async (event, config) => {
-    const theme = await store.get("colorScheme");
-    setColorScheme(theme)
-    const i18n = new(require('../../i18n'))(config.lang, config.localLang)
+    i18n = new(require('../../i18n'))(config.lang, config.localLang)
     translateHTML(i18n)
+    setColorScheme(await store.get('colorScheme'))
     ipcRenderer.invoke('getColorObject', 'foreground').then((color) => {
         applyColor('foreground', color)
     })
@@ -28,7 +28,7 @@ ipcRenderer.on('contrastRatioChanged', (event, contrastRatio) => {
 })
 
 ipcRenderer.on('langChanged', (event, lang, localLang) => {
-    const i18n = new(require('../../i18n'))(lang, localLang)
+    i18n = new(require('../../i18n'))(lang, localLang)
     translateHTML(i18n)
 })
 

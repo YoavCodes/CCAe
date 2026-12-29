@@ -38,17 +38,17 @@ document.addEventListener('DOMContentLoaded', () => {
 
 const announceForAccessibility = (message)=>{
     const srAnnouncer = document.querySelector(".sr-announcer");
-    srAnnouncer.innerHTML=`<p>${message}</p>`;
+    srAnnouncer.textContent = message;
     let sendAnnouncement = setTimeout(()=>{
         clearTimeout(sendAnnouncement);
-        srAnnouncer.innerHTML = "";
+        srAnnouncer.textContent = "";
     },300);
 }
 
 ipcRenderer.on('init', async (event, config) => {
     _i18n = new(require('../../i18n'))(config.lang, config.localLang)
     translateHTML(_i18n)
-    applyContrastRatio(_currentContrast)
+    if (_currentContrast) applyContrastRatio(_currentContrast)
     const theme = await store.get("colorScheme");
     setColorScheme(theme);
     // init format selector
@@ -123,7 +123,7 @@ ipcRenderer.on('colorSchemeChanged',async (event, newScheme)=>{
 ipcRenderer.on('langChanged', async (event, lang, localLang) => {
     _i18n = new(require('../../i18n'))(lang, localLang)
     translateHTML(_i18n)
-    applyContrastRatio(_currentContrast)
+    if (_currentContrast) applyContrastRatio(_currentContrast)
 })
 
 ipcRenderer.on('pickerToggled', (event, section, state) => {
@@ -401,7 +401,7 @@ function applyContrastRatio(contrastRatio) {
     let crr = contrastRatio.rounded.toLocaleString(_i18n.lang)
     let r = contrastRatio.rounding
     // toLocalString removes trailing zero and use the correct decimal separator, based on the app select lang.
-    contrastRatioString = `${crr}:1`
+    let contrastRatioString = `${crr}:1`
     if (((r == 1) && ((cr >= 6.95 && cr < 7) || (cr >= 4.45 && cr < 4.5) || (cr >= 2.95 && cr < 3))) || 
         ((r == 2) && ((cr >= 6.995 && cr < 7) || (cr >= 4.495 && cr < 4.5) || (cr >= 2.995 && cr < 3)))) {
         let crr3 = cr.toLocaleString(_i18n.lang)
@@ -469,8 +469,7 @@ function leaveText(section, el) {
             freeFormat.innerHTML = 'Error, Incorrect ' + section + ' format'
         }
     } else {
-        let color = sharedObject.deficiencies.normal[section + "Color"]
-        applyColorTextString(section, color)
+        ipcRenderer.invoke('getColorObject', section).then(color => applyColorTextString(section, color))
     }
 }
 

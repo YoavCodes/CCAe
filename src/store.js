@@ -4,6 +4,7 @@ const store = {
   async get(key) {
     const { invoke } = ipcRenderer
     let value = await invoke('store', 'get', key)
+    if (key === 'copy.shortTemplate' || key === 'copy.regularTemplate') return value
     try {
       value = JSON.parse(value)
     } finally {

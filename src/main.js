@@ -1,4 +1,4 @@
-const { ipcMain, app, crashReporter } = require('electron')
+const { ipcMain, app, crashReporter, clipboard } = require('electron')
 const log = require('electron-log/main')
 const path = require('node:path')
 // Clear logs every launch
@@ -15,158 +15,14 @@ crashReporter.start({ uploadToServer: false })
 const Store = require('electron-store');
 const { checkForUpdates, setUpdatesDisabled } = require('./update.js')
 const CCAController = require('./CCAcontroller')
+const { getColorFromPickerAddOn } = require('./picker')
+const I18n = require('./i18n')
 let browsers, controllers, mainController, setMenu, i18n
 
 // Set application name for Windows 10+ notifications
 if (process.platform === 'win32') app.setAppUserModelId(app.getName())
 
-// https://json-schema.org/understanding-json-schema/reference
-const schema = {
-    position : {
-        type: 'object',
-        properties: {
-            x: {
-                type: 'integer',
-            },
-            y: {
-                type: 'integer',
-            },
-        }
-    },
-    allowUpdates: {
-        type: 'boolean',
-        default: true,
-    },
-    checkForUpdates: {
-        type: 'boolean',
-        default: true,
-    },
-    rounding: {
-        type: 'number',
-        minimum: 0,
-        maximum: 3,
-        default: 1,
-    },
-    alwaysOnTop: {
-        type: 'boolean',
-        default: false,
-    },
-    lang: {
-        type: 'string',
-        default: 'auto',
-    },
-    localLang: {
-        type: 'string',
-        default: 'en',
-    },
-    colorScheme: {
-        type: 'string',
-        default: "system"
-    },
-    copy: {
-        type: 'object',
-        properties: {
-            regularTemplate: {
-                type: 'string',
-                default: '%i18n.f%: %f.hex%\n\
-%i18n.b%: %b.hex%\n\
-%i18n.cr%: %cr%:1\n\
-%i18n.1.4.3%\n\
-    %1.4.3%\n\
-%i18n.1.4.6%\n\
-    %1.4.6%\n\
-%i18n.1.4.11%\n\
-    %1.4.11%',
-            },
-            shortTemplate: {
-                type: 'string',
-                default: '%i18n.f%: %f.hex%\n\
-%i18n.b%: %b.hex%\n\
-%i18n.cr%: %cr%:1',
-            },
-        },
-        default: {}
-        // Replaced on first modification, to match the user lang.
-        //%i18n.f% : "Foreground"
-        //%i18n.b% : "Background"
-        //%i18n.cr% : "Contrast ratio"
-        //%i18n.1.4.3% : "1.4.3 Contrast (Minimum)"
-        //%i18n.1.4.6% : "1.4.6 Contrast (Enhanced)"
-        //%i18n.1.4.11% : "1.4.11 Non-text Contrast"
-    },
-    picker: {
-        type: 'integer',
-        default: (process.platform === 'win32' || process.platform === 'win64' || /^(msys|cygwin)$/.test(process.env.OSTYPE))?2:1, // Disable for Windows until https://github.com/electron/electron/issues/27980
-    },
-    foreground : {
-        type: 'object',
-        properties: {
-            format: {
-                type: 'string',
-                default: 'hex',
-            },
-            picker : {
-                type: 'object',
-                properties: {
-                    shortcut: {
-                        type: 'string',
-                        default: 'F11'
-                    }
-                },
-                default: {}
-            },
-            sliders : {
-                type: 'object',
-                properties: {
-                    open: {
-                        type: 'boolean',
-                        default: false,
-                    },
-                    tab: {
-                        type: 'string',
-                        default: 'rgb'
-                    }
-                },
-                default: {}
-            }
-        },
-        default: {}
-    },
-    background : {
-        type: 'object',
-        properties: {
-            format: {
-                type: 'string',
-                default: 'hex',
-            },
-            picker : {
-                type: 'object',
-                properties: {
-                    shortcut: {
-                        type: 'string',
-                        default: 'F12'
-                    }
-                },
-                default: {}
-            },
-            sliders : {
-                type: 'object',
-                properties: {
-                    open: {
-                        type: 'boolean',
-                        default: false,
-                    },
-                    tab: {
-                        type: 'string',
-                        default: 'rgb'
-                    }
-                },
-                default: {}
-            }
-        },
-        default: {}
-    }
-}
+const schema = require('./schema')
 
 const store = new Store({schema,
     migrations: {
@@ -197,8 +53,8 @@ store.onDidChange('rounding', () => {
     mainController.updateContrastRatio()
 })
 store.onDidChange('lang', async (newValue) => {
-    const localLang = await this.store.get('localLang')
-    i18n = new(require('./i18n'))(newValue, localLang)
+    const localLang = await store.get('localLang')
+    i18n = new I18n(newValue, localLang)
     setMenu(i18n)
     mainController.sendEventToAll('langChanged')
     mainController.updateLanguage()
@@ -243,11 +99,15 @@ app.on('ready', async () => {
     console.log(store.store)
 
     const lang = await store.get('lang')
-    i18n = new(require('./i18n'))(lang, localLang)
+    i18n = new I18n(lang, localLang)
 
     browsers = require('./browsers')(__dirname, store)
     controllers = require('./controllers')(browsers, store)
-    mainController = new CCAController(sendEventToAll, store)
+    mainController = new CCAController(sendEventToAll, store, {
+        ipcMain, clipboard, getColorFromPickerAddOn,
+        createI18n: (lang, localLang) => new I18n(lang, localLang),
+    })
+    await mainController.ready
     setMenu = require('./menu.js')(browsers, mainController, store).setMenu
 
     browsers.main.init()

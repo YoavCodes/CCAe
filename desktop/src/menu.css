@@ -1,0 +1,48 @@
+/* Allow scrolling when a scaled or expanded view is taller than the screen. */
+body { overflow: auto; }
+#option-picker-group { display: none; }
+#cca-menu {
+  display: flex;
+  flex-wrap: wrap;
+  background: var(--bg-secondary);
+  color: var(--fg-primary);
+  border-bottom: 1px solid var(--fg-border-primary);
+  font: 13px system-ui, sans-serif;
+  position: relative;
+  z-index: 5;
+}
+#cca-menu button {
+  font: inherit;
+  background: transparent;
+  border: 0;
+  color: inherit;
+  padding: 5px 7px;
+  cursor: pointer;
+}
+#cca-menu button:hover, #cca-menu button:focus-visible, #cca-menu button[aria-expanded=true] {
+  color: #fff;
+  background: var(--bg-accent);
+}
+#cca-menu [role=group] {
+  position: absolute;
+  top: 100%;
+  background: var(--bg-secondary);
+  border: 1px solid var(--fg-border-primary);
+  box-shadow: 0 4px 10px rgb(0 0 0 / 18%);
+  padding: 3px;
+  max-width: 95%;
+}
+#cca-menu [role=group] button {
+  display: flex;
+  width: 100%;
+  text-align: left;
+  justify-content: space-between;
+  align-items: center;
+  gap: 24px;
+}
+#cca-menu kbd { font: inherit; opacity: 0.85; }
+#cca-menu [aria-pressed=true]::before { content: "✓"; }
+html, body { font-family: Arial, sans-serif; }
+#foreground-color select.format-selector, #background-color select.format-selector {
+  height: 26px; min-height: 0; font-size: 14px;
+}
